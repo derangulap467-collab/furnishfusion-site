@@ -768,6 +768,24 @@
       if (Array.isArray(saved.orders)) state.orders = saved.orders;
     } catch (e) {}
 
+    const backendSessionId = localStorage.getItem('ff_backend_session') ||
+      (() => {
+        const id = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
+        localStorage.setItem('ff_backend_session', id);
+        return id;
+      })();
+
+    fetch(`/api/state/${encodeURIComponent(backendSessionId)}`)
+      .then(response => response.ok ? response.json() : {})
+      .then(saved => {
+        if (Array.isArray(saved.cart)) state.cart = saved.cart;
+        if (Array.isArray(saved.wishlist)) state.wishlist = saved.wishlist;
+        if (Array.isArray(saved.recentlyViewed)) state.recentlyViewed = saved.recentlyViewed;
+        if (Array.isArray(saved.orders)) state.orders = saved.orders;
+        if (typeof renderAll === 'function') renderAll();
+      })
+      .catch(() => {});
+
     function persistState() {
       try {
         localStorage.setItem('ff_state_v1', JSON.stringify({
@@ -776,6 +794,16 @@
           recentlyViewed: state.recentlyViewed,
           orders: state.orders,
         }));
+        fetch(`/api/state/${encodeURIComponent(backendSessionId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cart: state.cart,
+            wishlist: state.wishlist,
+            recentlyViewed: state.recentlyViewed,
+            orders: state.orders,
+          }),
+        }).catch(() => {});
       } catch (e) {}
     }
 
@@ -2295,7 +2323,7 @@
         document.getElementById('checkout-modal').classList.add('hidden');
         document.getElementById('checkout-modal').classList.remove('flex');
       });
-      document.getElementById('checkout-form').addEventListener('submit', e => {
+      document.getElementById('checkout-form').addEventListener('submit', async e => {
         e.preventDefault();
         const fd = new FormData(e.target);
         const t = calcCartTotals();
@@ -2307,6 +2335,18 @@
           items: state.cart.map(i => { const p = getProduct(i.productId); return { name: p.name, finish: FINISH_SWATCHES[i.finishKey].name, qty: i.qty, price: p.price }; }),
           total: t.total,
         };
+        try {
+          const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(order),
+          });
+          if (response.ok) {
+            const savedOrder = await response.json();
+            order.orderNo = savedOrder.id || order.orderNo;
+            order.status = 'Awaiting Payment Gateway';
+          }
+        } catch (error) {}
         state.orders.unshift(order);
         state.cart = [];
         persistState();
