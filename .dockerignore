@@ -1,0 +1,8 @@
+.git
+.github
+.aws
+.env
+.venv
+__pycache__
+*.pyc
+site-source
